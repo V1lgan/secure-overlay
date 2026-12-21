@@ -134,3 +134,36 @@ Replay-защита:
 - кадр из завершённой сессии (другой `session_id`) не проходит.
 
 Префикс входит в `payload_length` кадра и не меняет 24-байтовый заголовок.
+
+
+## 10. Туннель (этап 5)
+
+| Тип | Код | Назначение |
+|---|---|---|
+| `TUNNEL_BUILD` | 0x09 | сборка маршрута по цепочке |
+| `TUNNEL_BUILD_ACK` | 0x0A | подтверждение включения ретранслятора / получателя |
+| `TUNNEL_DATA` | 0x0B | передача зашифрованного сообщения по цепочке |
+| `TUNNEL_DATA_ACK` | 0x0C | подтверждение доставки |
+| `TUNNEL_CLOSE` | 0x0D | закрытие туннеля |
+
+`TUNNEL_BUILD` payload: `{"tunnel_id": hex, "relays": [contact, ...], "ttl": float, "max_hops": int, "peer_x25519_pub": hex}`.
+`TUNNEL_BUILD_ACK` payload: `{"ok": true, "tunnel_id": hex, "x25519_pub": hex}`.
+`TUNNEL_DATA` payload: `{"tunnel_id": hex, "message_id": hex(8), "data": hex(ciphertext)}`.
+`TUNNEL_DATA_ACK` payload: `{"ok": true, "tunnel_id": hex}`.
+
+End-to-end защита: X25519 ECDH между отправителем и получателем, HKDF-SHA256, AES-GCM (12-байтовый nonce + ciphertext). Ретранслятор видит только `tunnel_id`, `message_id` и `ciphertext`.
+
+Маршрут: не менее двух различных ретрансляторов, без повторов; `tunnel_id` — 8 случайных байт; `ttl` — секунды; `max_hops` — лимит длины маршрута.
+
+
+## 11. Масштабирование (этап 6)
+
+Параметры стенда: `N = 12` (до 15), `K_BUCKET_SIZE = 20`, `ALPHA = 3`, `R = 3`, `R_confirm = 2`.
+
+Bootstrap-схемы:
+- `star`: все узлы подключаются к seed-узлу; seed хранит контакты присоединившихся.
+- `ring`: каждый узел подключается к предыдущему по кольцу.
+
+Контрольные lookup: ≥30 пар `(инициатор, цель)`; инициатор знает только seed/соседа, цель обнаруживается через промежуточный узел. Результаты: `data/stage6/<schema>/lookups.csv`.
+
+Сценарии отказов: остановка хранителя, недоступный кандидат lookup, остановка активного ретранслятора; результаты — `data/stage6/failures/failures.json`.

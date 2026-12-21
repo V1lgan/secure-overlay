@@ -10,6 +10,8 @@
 - Этап 2: поиск узлов — Ed25519-идентичность, `NodeID = SHA-256(public_key)`, XOR-метрика и k-bucket, LRU-обновление, `PING`/`FIND_NODE`, итеративный lookup, bootstrap без центра.
 - Этап 3: хранение DHT — `NodeRecord` с подписью, `STORE`/`FIND_VALUE`, репликация `R = 3`, TTL и защита от отката.
 - Этап 4: защищённая сессия — TLS 1.3 с mTLS, привязка сертификата к `NodeID`, replay-защита (`session_id` + `message_id`), модель угроз.
+- Этап 5: туннель — маршрут из ≥2 ретрансляторов, конечный автомат туннеля, реальная ретрансляция, E2E-шифрование X25519/AES-GCM, прикладное сообщение с `message_id` и ACK, восстановление при отказе ретранслятора.
+- Этап 6: масштабирование — стенд `N=12` одной командой (`scripts/stage6_run.py`), схемы `star`/`ring`, невырожденность DHT, серия ≥30 lookup, работа без bootstrap, сценарии отказов (`scripts/stage6_failures.py`).
 
 ## Требования
 
@@ -35,6 +37,12 @@
 Терминал 2 (клиент):
 
     python scripts/ping_client.py
+
+## Масштабирование (этап 6)
+
+    python scripts/stage6_run.py --n 12 --scheme star --lookups 30
+    python scripts/stage6_run.py --n 12 --scheme ring --lookups 30
+    python scripts/stage6_failures.py
 
 ## Документация
 
