@@ -24,6 +24,9 @@ class NodeConfig:
     port: int
     state_dir: Path
 
+    def __post_init__(self):
+        object.__setattr__(self, "state_dir", Path(self.state_dir))
+
 
 @dataclass(frozen=True)
 class LoggingConfig:
