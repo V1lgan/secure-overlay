@@ -10,3 +10,7 @@ node:
   state_dir: "data/node_a"
 logging:
   level: "INFO"
+
+dht:
+  k_bucket_size: 20
+  alpha: 3

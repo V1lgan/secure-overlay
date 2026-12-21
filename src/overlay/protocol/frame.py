@@ -4,13 +4,17 @@ import struct
 from dataclasses import dataclass
 
 HEADER_FORMAT = "!BBH16sI"
-HEADER_SIZE = struct.calcsize(HEADER_FORMAT)  # == 24
+HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
 assert HEADER_SIZE == 24
 
-# Флаги
 IS_RESPONSE = 0x0001
 IS_ERROR = 0x0002
 IS_FRAGMENT = 0x0004
+
+MSG_PING = 0x01
+MSG_PONG = 0x02
+MSG_FIND_NODE = 0x03
+MSG_NODES = 0x04
 
 
 @dataclass(frozen=True)
