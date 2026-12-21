@@ -62,3 +62,30 @@ async def test_server_survives_overload_and_disconnect():
 
     server.server.close()
     await server.server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_server_survives_truncated_frame():
+    """Разрыв внутри кадра (посреди заголовка/payload) не роняет сервер."""
+    async def dummy_handler(conn, frame):
+        pass
+
+    server = Server(max_frame_payload=65536, on_frame=dummy_handler)
+    await server.start("127.0.0.1", 0)
+    port = server.server.sockets[0].getsockname()[1]
+
+    # Шлём только первые 10 байт заголовка и закрываем соединение
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(b"\x01\x01\x00\x00" + b"\x00" * 6)
+    await writer.drain()
+    writer.close()
+    await writer.wait_closed()
+
+    # Сервер должен принимать новые соединения
+    reader2, writer2 = await asyncio.open_connection("127.0.0.1", port)
+    assert writer2 is not None
+    writer2.close()
+    await writer2.wait_closed()
+
+    server.server.close()
+    await server.server.wait_closed()
