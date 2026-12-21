@@ -3,41 +3,39 @@
 Курсовая работа по теме «Защищённая оверлейная сеть передачи данных на основе пиринговых протоколов».
 
 ## Текущий статус
-Реализован Этап 1: Базовый транспорт.
-* 24-байтовый заголовок кадра.
-* Потоковый декодер (FrameBuffer) с защитой от превышения размера.
-* TCP-сервер и клиент на asyncio.
-* Корреляция RPC по request_id.
-* Устойчивость сервера к ошибкам (неизвестные версии, обрывы соединений).
-* Инженерное сравнение форматов сериализации (JSON vs MessagePack).
+
+Реализованы этапы 1–3:
+
+- Этап 1: базовый транспорт — 24-байтовый заголовок, потоковый декодер, TCP/asyncio, корреляция RPC, устойчивость к ошибкам, сравнение JSON vs MessagePack.
+- Этап 2: поиск узлов — Ed25519-идентичность, `NodeID = SHA-256(public_key)`, XOR-метрика и k-bucket, LRU-обновление, `PING`/`FIND_NODE`, итеративный lookup, bootstrap без центра.
+- Этап 3: хранение DHT — `NodeRecord` с подписью, `STORE`/`FIND_VALUE`, репликация `R = 3`, TTL и защита от отката.
 
 ## Требования
-* Python 3.11+
-* Linux (WSL)
+
+- Python 3.11+
+- Linux (WSL)
 
 ## Установка
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-```
+
+    python3.11 -m venv .venv
+    source .venv/bin/activate
+    pip install -e ".[dev]"
 
 ## Тестирование
 
-```bash
-pytest -v
-```
+    pytest -v
 
 ## Проверка TCP-взаимодействия
 
-Терминал 1 (Сервер):
+Терминал 1 (сервер):
 
-```bash
-python scripts/ping_server.py
-```
+    python scripts/ping_server.py
 
-Терминал 2 (Клиент):
+Терминал 2 (клиент):
 
-```bash
-python scripts/ping_client.py
-```
+    python scripts/ping_client.py
+
+## Документация
+
+- `ARCHITECTURE.md` — архитектура и границы этапов.
+- `PROTOCOL.md` — спецификация протокола (кадрирование, RPC, `NodeRecord`).
