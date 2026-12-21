@@ -9,10 +9,15 @@ from overlay.protocol.frame import (
     Frame,
     IS_RESPONSE,
     MSG_FIND_NODE,
+    MSG_FIND_VALUE,
     MSG_NODES,
     MSG_PING,
     MSG_PONG,
+    MSG_STORE,
+    MSG_STORE_ACK,
+    MSG_VALUE,
 )
+from overlay.record import NodeRecord, RecordStore
 from overlay.routing import Contact, RoutingTableLRU, sort_by_xor_distance
 from overlay.transport.connection import Connection
 from overlay.transport.rpc import RpcClient
@@ -39,15 +44,13 @@ def contact_from_dict(d: dict) -> Contact:
 
 
 class Node:
-    """Узел DHT: обрабатывает PING/FIND_NODE и умеет ходить в RPC."""
-
     def __init__(self, identity: Identity, host: str, port: int, k_bucket_size: int = 20):
         self.identity = identity
         self.host = host
         self.port = port
         self.routing = RoutingTableLRU(local_id=identity.node_id, k=k_bucket_size)
         self.k = k_bucket_size
-
+        self.store = RecordStore()
 
     async def handle_frame(self, conn: Connection, frame: Frame) -> None:
         if frame.flags & IS_RESPONSE:
@@ -56,6 +59,10 @@ class Node:
             await self._handle_ping(conn, frame)
         elif frame.type == MSG_FIND_NODE:
             await self._handle_find_node(conn, frame)
+        elif frame.type == MSG_STORE:
+            await self._handle_store(conn, frame)
+        elif frame.type == MSG_FIND_VALUE:
+            await self._handle_find_value(conn, frame)
         else:
             log.warning("Unknown msg type 0x%02x", frame.type)
 
@@ -90,6 +97,50 @@ class Node:
         )
         await conn.send_frame(resp)
 
+    async def _handle_store(self, conn: Connection, frame: Frame) -> None:
+        try:
+            rec = NodeRecord.from_dict(json.loads(frame.payload.decode("utf-8")))
+            ok, reason = self.store.put(rec)
+        except Exception as e:
+            ok, reason = False, str(e)
+        payload = json.dumps({"ok": ok, "reason": reason}).encode()
+        resp = Frame(
+            version=frame.version,
+            type=MSG_STORE_ACK,
+            flags=IS_RESPONSE,
+            request_id=frame.request_id,
+            payload=payload,
+        )
+        await conn.send_frame(resp)
+
+    async def _handle_find_value(self, conn: Connection, frame: Frame) -> None:
+        try:
+            req = json.loads(frame.payload.decode("utf-8"))
+            key = bytes.fromhex(req["key"])
+            if len(key) != 32:
+                raise ValueError("key must be 32 bytes")
+        except Exception as e:
+            log.warning("Bad FIND_VALUE payload: %s", e)
+            return
+
+        rec = self.store.get(key)
+        if rec is not None:
+            payload = json.dumps({"found": True, "record": rec.to_dict()}).encode()
+        else:
+            closest = self.routing.find_closest(key, limit=self.k)
+            payload = json.dumps({
+                "found": False,
+                "contacts": [contact_to_dict(c) for c in closest],
+            }).encode()
+
+        resp = Frame(
+            version=frame.version,
+            type=MSG_VALUE,
+            flags=IS_RESPONSE,
+            request_id=frame.request_id,
+            payload=payload,
+        )
+        await conn.send_frame(resp)
 
     async def ping_contact(self, conn: Connection, rpc: RpcClient, contact: Contact) -> bool:
         try:
@@ -106,3 +157,9 @@ class Node:
         data = json.loads(raw.decode("utf-8"))
         contacts = [contact_from_dict(d) for d in data.get("contacts", [])]
         return sort_by_xor_distance(target, contacts)
+
+    async def store_local(self, record: NodeRecord) -> tuple[bool, str]:
+        return self.store.put(record)
+
+    async def find_value_local(self, key: bytes) -> NodeRecord | None:
+        return self.store.get(key)
