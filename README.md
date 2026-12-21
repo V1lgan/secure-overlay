@@ -44,9 +44,15 @@
     python scripts/stage6_run.py --n 12 --scheme ring --lookups 30
     python scripts/stage6_failures.py
 
+## Эксперимент (этап 8)
+
+    python scripts/stage8_experiment.py --n 12 --out data/stage8
+    python scripts/stage8_stats.py
+
 ## Документация
 
 - `ARCHITECTURE.md` — архитектура, границы этапов, модель угроз.
 - `PROTOCOL.md` — спецификация протокола (кадрирование, RPC, `NodeRecord`, replay-префикс).
 
 - Этап 7: расширение — передача файлов через туннель (блоки 4096 байт, SHA-256, дедупликация, параметр `features.file_transfer`).
+- Этап 8: эксперимент — серии (5 сходимостей, 30 lookup, 5 отказов хранителя, 5 отказов ретранслятора, 30 передач сообщения), `manifest.json`, сырые CSV, `summary_stats.csv`, черновик интерпретации `RESULTS.md`.

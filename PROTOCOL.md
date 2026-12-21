@@ -167,3 +167,34 @@ Bootstrap-схемы:
 Контрольные lookup: ≥30 пар `(инициатор, цель)`; инициатор знает только seed/соседа, цель обнаруживается через промежуточный узел. Результаты: `data/stage6/<schema>/lookups.csv`.
 
 Сценарии отказов: остановка хранителя, недоступный кандидат lookup, остановка активного ретранслятора; результаты — `data/stage6/failures/failures.json`.
+
+## 12. Передача файлов (этап 7)
+
+Файл разбивается на блоки фиксированного размера `BLOCK_SIZE = 4096` байт.
+Каждый блок передаётся как обычное `TUNNEL_DATA`-сообщение (внутри E2E-шифрования туннеля) с payload:
+
+| Поле | Тип | Назначение |
+|---|---|---|
+| `file_id` | string | идентификатор файла |
+| `block_index` | int | индекс блока |
+| `total_blocks` | int | общее число блоков |
+| `sha256` | hex(64) | SHA-256 блока |
+| `file_sha256` | hex(64) | SHA-256 всего файла |
+| `data` | hex | содержимое блока |
+
+Получатель проверяет SHA-256 каждого блока, собирает блоки по `block_index`, затем проверяет SHA-256 файла.
+Дедупликация: повторный блок с тем же `block_index` не сохраняется повторно.
+Включение: параметр конфигурации `features.file_transfer` (true/false) — без правки кода.
+
+## 13. Эксперимент (этап 8)
+
+Метаданные: `data/stage8/manifest.json`.
+Серии и отклики:
+- сходимость bootstrap (5 повторов): `convergence_ms`, min/max/avg контактов;
+- контрольные lookup (30): `rpc_count`, `iterations`, `duration_ms`, `found`;
+- отказ хранителя (5): `stored`, `found_after_failure`;
+- отказ ретранслятора (5): `state`, `failed_excluded`;
+- передача сообщения (30): `delivered`, `latency_ms`.
+
+Сырые CSV: `data/stage8/{convergence,lookups,storage_failures,relay_failures,messages}.csv`.
+Статистика: `data/stage8/summary_stats.csv` (count, min, max, median, mean).

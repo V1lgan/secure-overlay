@@ -139,3 +139,13 @@ MessagePack зарезервирован как запасной формат д
 - Регрессия этапов 1–6 через `pytest -v` (E7-1).
 
 Модули: `overlay/file_transfer.py`, дополнения в `overlay/tunnel_node.py`, `overlay/config.py`.
+
+## 13. Границы этапа 8 (Эксперимент)
+
+- План: фактор, фиксируемые условия, отклики, число повторов, критерий готовности (`EXPERIMENT_PLAN.md`).
+- Метаданные прогона: `data/stage8/manifest.json` (`N`, `K_BUCKET_SIZE`, `ALPHA`, `R`, `R_confirm`, тайм-ауты, схема bootstrap, seed).
+- Серии: 5 сходимостей bootstrap, 30 контрольных lookup, 5 отказов хранителя, 5 отказов ретранслятора, 30 передач сообщения.
+- Сырые данные: `data/stage8/*.csv` (convergence, lookups, storage_failures, relay_failures, messages).
+- Статистика: `data/stage8/summary_stats.csv` (count, min, max, median, mean) — скрипт `scripts/stage8_stats.py`.
+- Интерпретация: `RESULTS.md` с ограничениями.
+- Скрипты: `scripts/stage8_experiment.py`, `scripts/stage8_stats.py`.
