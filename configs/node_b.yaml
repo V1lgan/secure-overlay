@@ -16,3 +16,6 @@ dht:
   alpha: 3
   r: 3
   r_confirm: 2
+
+features:
+  file_transfer: true

@@ -16,23 +16,39 @@ from overlay.protocol.frame import (
 )
 from overlay.routing import Contact
 from overlay.transport.connection import Connection
-from overlay.tunnel import Tunnel, TunnelRoute, TunnelState, select_relays, encrypt_payload, decrypt_payload, derive_session_key
+from overlay.tunnel import (
+    Tunnel,
+    TunnelRoute,
+    TunnelState,
+    select_relays,
+    encrypt_payload,
+    decrypt_payload,
+    derive_session_key,
+    generate_x25519_keypair,
+)
+from overlay.file_transfer import (
+    FileAssembler,
+    make_blocks,
+    sha256_hex,
+)
 
 log = logging.getLogger(__name__)
 
 
 class TunnelNode(Node):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, file_transfer_enabled: bool = True, **kwargs):
         super().__init__(*args, **kwargs)
+        self.file_transfer_enabled = file_transfer_enabled
         self.tunnels: dict[bytes, Tunnel] = {}
         self.relay_next: dict[bytes, Contact] = {}
         self.ssl_ctx = None
-        from overlay.tunnel import generate_x25519_keypair
         self.x25519_priv, self.x25519_pub = generate_x25519_keypair()
         self.received_messages: list[bytes] = []
         self.sent_history: dict[bytes, bytes] = {}
         self._seen_msg_ids: set[bytes] = set()
         self._seen_data_ids: set[bytes] = set()
+        self.file_assemblers: dict[str, FileAssembler] = {}
+        self.files_completed: dict[str, bytes] = {}
 
     async def handle_frame(self, conn: Connection, frame: Frame) -> None:
         if frame.flags & IS_RESPONSE:
@@ -83,7 +99,11 @@ class TunnelNode(Node):
                 type=MSG_TUNNEL_BUILD_ACK,
                 flags=IS_RESPONSE,
                 request_id=frame.request_id,
-                payload=json.dumps({"ok": True, "tunnel_id": tunnel_id.hex(), "x25519_pub": self.x25519_pub.hex()}).encode(),
+                payload=json.dumps({
+                    "ok": True,
+                    "tunnel_id": tunnel_id.hex(),
+                    "x25519_pub": self.x25519_pub.hex(),
+                }).encode(),
             )
             await conn.send_frame(ack)
             return
@@ -130,6 +150,7 @@ class TunnelNode(Node):
                     key = derive_session_key(self.x25519_priv, tunnel.peer_x25519_pub)
                     plaintext = decrypt_payload(key, bytes.fromhex(req["data"]))
                     self.received_messages.append(plaintext)
+                    self._maybe_handle_file_block(plaintext)
                 except Exception as e:
                     log.warning("E2E decrypt failed: %s", e)
             ack = Frame(
@@ -152,6 +173,26 @@ class TunnelNode(Node):
             payload=resp,
         )
         await conn.send_frame(ack)
+
+    def _maybe_handle_file_block(self, plaintext: bytes) -> None:
+        try:
+            obj = json.loads(plaintext.decode("utf-8"))
+        except Exception:
+            return
+        if not isinstance(obj, dict) or "file_id" not in obj:
+            return
+        file_id = obj["file_id"]
+        assembler = self.file_assemblers.get(file_id)
+        if assembler is None:
+            assembler = FileAssembler(expected_sha256=obj.get("file_sha256"))
+            self.file_assemblers[file_id] = assembler
+        ok, _reason = assembler.add_block(obj)
+        if ok and assembler.is_complete():
+            try:
+                data = assembler.assemble()
+                self.files_completed[file_id] = data
+            except Exception as e:
+                log.warning("File assemble failed: %s", e)
 
     async def _handle_tunnel_close(self, conn: Connection, frame: Frame) -> None:
         try:
@@ -184,8 +225,12 @@ class TunnelNode(Node):
             c for c in candidates
             if c.node_id != failed_contact.node_id and c.node_id != self.identity.node_id
         ][:old.route.max_hops]
-        new_tunnel = await self.build_tunnel(remaining, ssl_ctx=ssl_ctx, ttl=old.route.ttl, max_hops=old.route.max_hops)
-        return new_tunnel
+        return await self.build_tunnel(
+            remaining,
+            ssl_ctx=ssl_ctx,
+            ttl=old.route.ttl,
+            max_hops=old.route.max_hops,
+        )
 
     async def send_message(self, tunnel_id: bytes, plaintext: bytes, message_id: bytes) -> bytes:
         tunnel = self.tunnels.get(tunnel_id)
@@ -209,6 +254,17 @@ class TunnelNode(Node):
         self.sent_history[message_id] = plaintext
         await self._forward(selected[0], MSG_TUNNEL_DATA, payload)
         return message_id
+
+    async def send_file(self, tunnel_id: bytes, file_id: str, data: bytes) -> int:
+        if not self.file_transfer_enabled:
+            raise ValueError("file transfer disabled")
+        blocks = make_blocks(file_id, data)
+        file_sha = sha256_hex(data)
+        for b in blocks:
+            b["file_sha256"] = file_sha
+            mid = secrets.token_bytes(8)
+            await self.send_message(tunnel_id, json.dumps(b).encode(), mid)
+        return len(blocks)
 
     async def build_tunnel(
         self,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -34,18 +34,26 @@ class LoggingConfig:
 
 
 @dataclass(frozen=True)
+class FeaturesConfig:
+    file_transfer: bool = False
+
+
+@dataclass(frozen=True)
 class Config:
     protocol: ProtocolConfig
     transport: TransportConfig
     node: NodeConfig
     logging: LoggingConfig
+    features: FeaturesConfig = field(default_factory=FeaturesConfig)
 
 
 def load_config(path: str | Path) -> Config:
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    features_raw = raw.get("features", {}) or {}
     return Config(
         protocol=ProtocolConfig(**raw["protocol"]),
         transport=TransportConfig(**raw["transport"]),
         node=NodeConfig(**raw["node"]),
         logging=LoggingConfig(**raw["logging"]),
+        features=FeaturesConfig(**features_raw),
     )
