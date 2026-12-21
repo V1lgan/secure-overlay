@@ -76,3 +76,32 @@ MessagePack зарезервирован как запасной формат д
 - TTL и защита от отката: истёкшая запись не выдаётся; меньший `sequence_number` не заменяет актуальную версию.
 
 Модули: `overlay/record.py`, дополнения в `overlay/node.py`.
+
+## 8. Модель угроз (этап 4)
+
+Рассматриваемые угрозы и меры защиты:
+
+| Угроза | Мера | Где реализовано |
+|---|---|---|
+| Перехват трафика | TLS 1.3, шифрование канала | `overlay/tls.py`, `transport/connection.py` |
+| MITM / подмена узла | mTLS, взаимная проверка сертификатов, `CN = NodeID` | `make_server_ssl_context`, `verify_peer_node_id` |
+| Подмена ключа / несоответствие `NodeID` | проверка `owner_id == SHA-256(public_key)` в `NodeRecord`, проверка `CN` в TLS | `record.py`, `tls.py` |
+| Подмена кадра / ciphertext | TLS 1.3 AEAD, изменение ciphertext → ошибка записи | TLS-слой |
+| Replay кадра | `session_id` (8 байт) + `message_id` (8 байт) в начале payload, `_seen` в `Connection` | `transport/connection.py` |
+| Подмена / откат DHT-записи | подпись Ed25519, монотонность `sequence_number`, TTL | `record.py` |
+
+Ограничения модели:
+- не рассматриваются DoS-атаки на уровне сети и Sybil/Eclipse на уровне DHT (контрмеры — опционально, этап 7);
+- доверие к bootstrap-узлу ограничено: после присоединения поиск работает без него (E2-7);
+- защита от компрометации локального `NODE_STATE_DIR` не входит в модель (ключи хранятся с правами 600);
+- анонимность не заявляется: TLS скрывает содержимое, но не факт соединения и адреса.
+
+## 9. Границы этапа 4 (Защищённая сессия)
+
+- TLS 1.3 (`minimum_version = TLSv1_3`), без TLS 1.2 и 0-RTT.
+- mTLS: обе стороны предъявляют сертификаты, подписанные общим CA.
+- Привязка сертификата к `NodeID`: `CN` сертификата равен `NodeID.hex()`; при несовпадении соединение закрывается.
+- Replay-защита: 16-байтовый префикс `session_id` + `message_id` в начале payload; повтор `message_id` в сессии отбрасывается, новый `session_id` на каждое соединение.
+- Регрессия DHT: `PING`, `FIND_NODE`, `STORE`, `FIND_VALUE` работают через TLS без обходного открытого режима.
+
+Модули: `overlay/tls.py`, изменения в `overlay/transport/connection.py`, `overlay/transport/server.py`, `overlay/config.py`, `overlay/bootstrap.py`, `scripts/ping_server.py`, `scripts/ping_client.py`.
