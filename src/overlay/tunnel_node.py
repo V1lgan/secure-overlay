@@ -183,7 +183,7 @@ class TunnelNode(Node):
         remaining = [
             c for c in candidates
             if c.node_id != failed_contact.node_id and c.node_id != self.identity.node_id
-        ]
+        ][:old.route.max_hops]
         new_tunnel = await self.build_tunnel(remaining, ssl_ctx=ssl_ctx, ttl=old.route.ttl, max_hops=old.route.max_hops)
         return new_tunnel
 
